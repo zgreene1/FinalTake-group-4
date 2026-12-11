@@ -1,4 +1,3 @@
-
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -280,6 +279,98 @@ class AuthenticationApiTests(unittest.TestCase):
         self.assertFalse(
         session_response.get_json()["authenticated"]
     )
+
+    # Sprint 6 - Adreana Navarro
+    # FC4G6-1199: Improve Authentication Session Handling
+
+    # Test 15: Missing credentials clear previous session
+    def test_missing_credentials_clears_session(self):
+        login_response, _ = self.login()
+        self.assertEqual(login_response.status_code, 200)
+
+        self.assertEqual(
+            self.client.get("/api/auth/session").status_code,
+            200
+        )
+
+        response = self.client.post(
+            "/api/auth/login",
+            json={"email": "student@example.com"}
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            self.client.get("/api/auth/session").status_code,
+            401
+        )
+
+    # Test 16: Malformed JSON clears previous session
+    def test_malformed_json_clears_session(self):
+        login_response, _ = self.login()
+        self.assertEqual(login_response.status_code, 200)
+
+        self.assertEqual(
+            self.client.get("/api/auth/session").status_code,
+            200
+        )
+
+        response = self.client.post(
+            "/api/auth/login",
+            data="bad",
+            content_type="application/json"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            self.client.get("/api/auth/session").status_code,
+            401
+        )
+
+    # Test 17: Invalid credential types clear previous session
+    def test_invalid_credential_types_clear_session(self):
+        login_response, _ = self.login()
+        self.assertEqual(login_response.status_code, 200)
+
+        self.assertEqual(
+            self.client.get("/api/auth/session").status_code,
+            200
+        )
+
+        response = self.client.post(
+            "/api/auth/login",
+            json={
+                "email": "student@example.com",
+                "password": 12345
+            }
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            self.client.get("/api/auth/session").status_code,
+            401
+        )
+
+    # Test 18: Non-object JSON clears previous session
+    def test_non_object_json_clears_session(self):
+        login_response, _ = self.login()
+        self.assertEqual(login_response.status_code, 200)
+
+        self.assertEqual(
+            self.client.get("/api/auth/session").status_code,
+            200
+        )
+
+        response = self.client.post(
+            "/api/auth/login",
+            json=["invalid", "credentials"]
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            self.client.get("/api/auth/session").status_code,
+            401
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
