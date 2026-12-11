@@ -1038,6 +1038,67 @@ select:focus-visible {
   line-height: 1.7;
 }
 
+/* Read-only star rating on review cards */
+
+.review-rating {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.review-card .rating-display {
+  position: relative;
+  display: inline-block;
+  font-size: 22px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.review-card .rating-display-background {
+  color: #475569;
+}
+
+.review-card .rating-display-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  color: #fbbf24;
+}
+
+/* Newly posted review highlight */
+
+.media-details-page #reviews-list .review-card.review-card--posted {
+  border-color: #fbbf24;
+  animation: posted-review-glow 4s ease-out forwards;
+}
+
+@keyframes posted-review-glow {
+  0% {
+    box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.55);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media-details-page #reviews-list .review-card.review-card--posted {
+    animation: none;
+    box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.55);
+  }
+}
+
+/* Review form rating label */
+
+.review-rating-label {
+  color: #f8fafc;
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+
 /* Edit and Delete buttons */
 
 .media-details-page .review-actions {
