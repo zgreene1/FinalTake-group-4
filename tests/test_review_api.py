@@ -9,10 +9,20 @@ from backend import app as app_module
 class ReviewApiTests(unittest.TestCase):
 
     def setUp(self):
-        self.original_secret_key = app_module.app.config.get("SECRET_KEY")
+        self.original_secret_key = app_module.app.config.get(
+            "SECRET_KEY"
+        )
+
+        self.original_review_storage = app_module.app.config[
+            "REVIEW_STORAGE_BACKEND"
+        ]
+
+        self.original_testing = app_module.app.config["TESTING"]
+
         app_module.app.config.update(
             TESTING=True,
-            SECRET_KEY="review-tests-only-key"
+            SECRET_KEY="review-tests-only-key",
+            REVIEW_STORAGE_BACKEND="memory"
         )
 
         self.client = app_module.app.test_client()
@@ -68,7 +78,15 @@ class ReviewApiTests(unittest.TestCase):
         self.database_connection_patch.stop()
         self.media_titles_patch.stop()
         self.media_lookup_patch.stop()
-        app_module.app.config["SECRET_KEY"] = self.original_secret_key
+        app_module.app.config["SECRET_KEY"] = (
+        self.original_secret_key
+        )
+
+        app_module.app.config["REVIEW_STORAGE_BACKEND"] = (
+            self.original_review_storage
+        )
+
+        app_module.app.config["TESTING"] = self.original_testing
 
     def create_review(
         self,
@@ -638,7 +656,175 @@ class ReviewApiTests(unittest.TestCase):
         )
         self.assertEqual(created.status_code, 201)
         self.assertEqual(created.get_json()["review"]["user_id"], 1)
+    
+    def test_non_owner_edit_preserves_all_review_fields(self):
+        created = self.client.post(
+            "/api/reviews",
+            json={
+                "media_id": "1",
+                "rating": 4.5,
+                "text": "Great movie.",
+                "tags": "drama, action"
+            }
+        )
 
+        self.assertEqual(created.status_code, 201)
+
+        review_id = created.get_json()["review"]["id"]
+
+        original = self.client.get(
+            f"/api/reviews/{review_id}"
+        )
+
+        self.assertEqual(original.status_code, 200)
+        original_review = original.get_json()["review"]
+
+        non_owner = app_module.app.test_client()
+
+        with non_owner.session_transaction() as sess:
+            sess["user_id"] = 2
+
+        response = non_owner.patch(
+            f"/api/reviews/{review_id}",
+            json={
+                "user_id": 2,
+                "text": "Unauthorized modification.",
+                "rating": 1.0,
+                "tags": "comedy"
+            }
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        retrieved = self.client.get(
+            f"/api/reviews/{review_id}"
+        )
+
+        self.assertEqual(retrieved.status_code, 200)
+
+        self.assertEqual(
+            retrieved.get_json()["review"],
+            original_review
+        )
+
+    def test_non_owner_delete_preserves_all_review_fields(self):
+        created = self.client.post(
+            "/api/reviews",
+            json={
+                "media_id": "1",
+                "rating": 4.5,
+                "text": "Great movie.",
+                "tags": "drama, action"
+            }
+        )
+
+        self.assertEqual(created.status_code, 201)
+
+        review_id = created.get_json()["review"]["id"]
+
+        original = self.client.get(
+            f"/api/reviews/{review_id}"
+        )
+
+        self.assertEqual(original.status_code, 200)
+        original_review = original.get_json()["review"]
+
+        non_owner = app_module.app.test_client()
+
+        with non_owner.session_transaction() as sess:
+            sess["user_id"] = 2
+
+        response = non_owner.delete(
+            f"/api/reviews/{review_id}",
+            json={
+                "user_id": 2
+            }
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        retrieved = self.client.get(
+            f"/api/reviews/{review_id}"
+        )
+
+        self.assertEqual(retrieved.status_code, 200)
+
+        self.assertEqual(
+            retrieved.get_json()["review"],
+            original_review
+        )
+
+        self.assertEqual(len(app_module.reviews), 1)
+
+    def test_owner_cannot_transfer_review_ownership(self):
+        created = self.create_review()
+
+        self.assertEqual(created.status_code, 201)
+
+        review_id = created.get_json()["review"]["id"]
+
+        response = self.client.patch(
+            f"/api/reviews/{review_id}",
+            json={
+                "user_id": 2,
+                "text": "Updated by original owner."
+            }
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        updated_review = response.get_json()["review"]
+
+        self.assertEqual(updated_review["user_id"], 1)
+
+        self.assertEqual(
+            updated_review["text"],
+            "Updated by original owner."
+        )
+
+        non_owner = app_module.app.test_client()
+
+        with non_owner.session_transaction() as sess:
+            sess["user_id"] = 2
+
+        unauthorized_edit = non_owner.patch(
+            f"/api/reviews/{review_id}",
+            json={
+                "user_id": 2,
+                "text": "Attempted ownership takeover."
+            }
+        )
+
+        self.assertEqual(
+            unauthorized_edit.status_code,
+            403
+        )
+
+        unauthorized_delete = non_owner.delete(
+            f"/api/reviews/{review_id}",
+            json={"user_id": 2}
+        )
+
+        self.assertEqual(
+            unauthorized_delete.status_code,
+            403
+        )
+
+        retrieved = self.client.get(
+            f"/api/reviews/{review_id}"
+        )
+
+        self.assertEqual(retrieved.status_code, 200)
+
+        self.assertEqual(
+            retrieved.get_json()["review"]["user_id"],
+            1
+        )
+
+        self.assertEqual(
+            retrieved.get_json()["review"]["text"],
+            "Updated by original owner."
+        )
 
 if __name__ == "__main__":
     unittest.main()
