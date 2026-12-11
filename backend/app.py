@@ -897,6 +897,7 @@ def login():
     data = request.get_json(silent=True)
 
     if not isinstance(data, dict):
+        session.clear()
         return jsonify({
             "error": "A JSON object is required"
         }), 400
@@ -910,6 +911,7 @@ def login():
         or not isinstance(password, str)
         or not password
     ):
+        session.clear()
         return jsonify({
             "error": "Email or username and password are required"
         }), 400
