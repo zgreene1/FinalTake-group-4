@@ -135,7 +135,16 @@ class MySQLReviewStore:
                 (text, review_id, user_id),
             )
             if cursor.rowcount != 1:
-                raise RuntimeError("Review changed during update; please retry.")
+                # MySQL reports changed rows by default; confirm a no-op row exists.
+                cursor.execute(
+                    "SELECT 1 FROM reviews "
+                    "WHERE review_id = %s AND user_id = %s",
+                    (review_id, user_id),
+                )
+                if cursor.fetchone() is None:
+                    raise RuntimeError(
+                        "Review changed during update; please retry."
+                    )
             connection.commit()
         except Exception:
             connection.rollback()

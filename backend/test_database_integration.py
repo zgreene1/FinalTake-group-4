@@ -403,6 +403,97 @@ class MySQLDatabaseIntegrationTests(unittest.TestCase):
             finally:
                 connection.close()
 
+    def test_review_text_update_allows_unchanged_text_in_mysql(self):
+        username = f"ci_review_{uuid4().hex[:12]}"
+        user_id = None
+        original_secret_key = app.config.get("SECRET_KEY")
+        original_review_storage_backend = app.config.get(
+            "REVIEW_STORAGE_BACKEND"
+        )
+
+        connection = mysql.connector.connect(**self.db_config)
+        try:
+            cursor = connection.cursor()
+            try:
+                cursor.execute(
+                    "INSERT INTO users (username, email, password_hash) "
+                    "VALUES (%s, %s, %s)",
+                    (username, f"{username}@example.com", "unused-hash"),
+                )
+                user_id = cursor.lastrowid
+                connection.commit()
+            finally:
+                cursor.close()
+        finally:
+            connection.close()
+
+        app.config["SECRET_KEY"] = "review-integration-tests-only-key"
+        app.config["REVIEW_STORAGE_BACKEND"] = "mysql"
+
+        try:
+            client = app.test_client()
+            with client.session_transaction() as session:
+                session["user_id"] = user_id
+
+            created = client.post(
+                "/api/reviews",
+                json={
+                    "media_id": "1",
+                    "rating": 4.5,
+                    "text": "I like the movie.",
+                },
+            )
+            self.assertEqual(created.status_code, 201)
+            review_id = int(created.get_json()["review"]["id"])
+
+            first_update = client.patch(
+                f"/api/reviews/{review_id}",
+                json={"text": "Great movie with excellent acting."},
+            )
+            self.assertEqual(first_update.status_code, 200)
+
+            unchanged_update = client.patch(
+                f"/api/reviews/{review_id}",
+                json={"text": "Great movie with excellent acting."},
+            )
+            self.assertEqual(unchanged_update.status_code, 200)
+
+            whitespace_update = client.patch(
+                f"/api/reviews/{review_id}",
+                json={"text": "Great movie with excellent acting. "},
+            )
+            self.assertEqual(whitespace_update.status_code, 200)
+
+            fetched = client.get(f"/api/reviews/{review_id}")
+            self.assertEqual(fetched.status_code, 200)
+            self.assertEqual(
+                fetched.get_json()["review"]["text"],
+                "Great movie with excellent acting.",
+            )
+        finally:
+            app.config["SECRET_KEY"] = original_secret_key
+            app.config["REVIEW_STORAGE_BACKEND"] = (
+                original_review_storage_backend
+            )
+
+            connection = mysql.connector.connect(**self.db_config)
+            try:
+                cursor = connection.cursor()
+                try:
+                    cursor.execute(
+                        "DELETE FROM reviews WHERE user_id = %s",
+                        (user_id,),
+                    )
+                    cursor.execute(
+                        "DELETE FROM users WHERE user_id = %s",
+                        (user_id,),
+                    )
+                    connection.commit()
+                finally:
+                    cursor.close()
+            finally:
+                connection.close()
+
     def test_media_not_created_for_non_manager_in_mysql(self):
         username = f"ci_{uuid4().hex[:12]}"
         title = f"Unauthorized Media {uuid4().hex[:8]}"
