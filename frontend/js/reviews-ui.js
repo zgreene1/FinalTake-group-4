@@ -116,6 +116,56 @@ async function deleteReview(review) {
 
 
 
+// Read-only star display: gray stars with a gold layer clipped to the rating.
+function createStarDisplay(ratingValue) {
+  const rating = Math.max(0, Math.min(5, Number(ratingValue) || 0));
+
+  const stars = document.createElement("span");
+  stars.className = "rating-display";
+  stars.setAttribute("role", "img");
+  stars.setAttribute("aria-label", `${rating} out of 5 stars`);
+
+  const background = document.createElement("span");
+  background.className = "rating-display-background";
+  background.textContent = "★★★★★";
+  background.setAttribute("aria-hidden", "true");
+
+  const fill = document.createElement("span");
+  fill.className = "rating-display-fill";
+  fill.textContent = "★★★★★";
+  fill.setAttribute("aria-hidden", "true");
+  fill.style.width = `${(rating / 5) * 100}%`;
+
+  stars.append(background, fill);
+  return stars;
+}
+
+// After submitting, the review form redirects here with ?posted=<reviewId>.
+function highlightPostedReview() {
+  const params = new URLSearchParams(window.location.search);
+  const postedId = params.get("posted");
+
+  if (!postedId) return;
+
+  const card = Array.from(reviewsList.querySelectorAll(".review-card"))
+    .find((reviewCard) => reviewCard.dataset.reviewId === postedId);
+
+  if (card) {
+    card.classList.add("review-card--posted");
+    reviewsMessage.textContent = "Your review was posted.";
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  // Remove the flag so later reloads (edit, delete, refresh) do not repeat it.
+  params.delete("posted");
+  const query = params.toString();
+  window.history.replaceState(
+    null,
+    "",
+    `${window.location.pathname}${query ? `?${query}` : ""}`
+  );
+}
+
 async function loadReviews() {
   const mediaId = new URLSearchParams(
     window.location.search
@@ -152,14 +202,18 @@ async function loadReviews() {
     reviews.forEach((review) => {
       const card = document.createElement("article");
       card.className = "review-card";
+      card.dataset.reviewId = String(review.id);
 
       const rating = document.createElement("p");
-      rating.textContent = `Rating: ${review.rating}/5`;
+      rating.className = "review-rating";
+      rating.append(
+        createStarDisplay(review.rating),
+        document.createTextNode(` Rating: ${review.rating}/5`)
+      );
 
       const text = document.createElement("p");
       text.textContent = review.text;
 
-     
 card.append(rating, text);
 
 if (
@@ -192,6 +246,8 @@ deleteButton.addEventListener("click", () => {
 reviewsList.appendChild(card);
 
     });
+
+    highlightPostedReview();
   } catch (error) {
     reviewsMessage.textContent =
       "Unable to load reviews. Please try again.";

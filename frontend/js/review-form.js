@@ -1,3 +1,4 @@
+/* global createRatingSelector */
 
 const REVIEW_API_BASE =
   window.location.hostname === "localhost" ||
@@ -6,12 +7,50 @@ const REVIEW_API_BASE =
     : window.location.origin;
 
 const reviewForm = document.getElementById("review-form");
+const reviewHeading = document.getElementById("review-heading");
 const reviewRating = document.getElementById("review-rating");
+const ratingContainer = document.getElementById("rating-container");
 const reviewText = document.getElementById("review-text");
 const reviewCount = document.getElementById("review-count");
 const reviewMessage = document.getElementById("review-message");
 
 const MAX_REVIEW_LENGTH = 5000;
+
+const selectedMediaId = new URLSearchParams(
+  window.location.search
+).get("id");
+
+// The star selector stores its value in the hidden #review-rating input.
+function renderRatingSelector() {
+  reviewRating.value = "";
+  createRatingSelector(ratingContainer, (value) => {
+    reviewRating.value = String(value);
+  });
+}
+
+renderRatingSelector();
+
+// Show which media item is being reviewed. Keep the generic heading on failure.
+async function loadMediaTitle() {
+  if (!selectedMediaId || !reviewHeading) return;
+
+  try {
+    const response = await fetch(
+      `${REVIEW_API_BASE}/api/media/${encodeURIComponent(selectedMediaId)}`
+    );
+
+    if (!response.ok) return;
+
+    const media = await response.json();
+
+    if (media && typeof media.title === "string" && media.title.trim()) {
+      reviewHeading.textContent = `Write a Review — ${media.title}`;
+      document.title = `Review ${media.title} | FinalTake`;
+    }
+  } catch (error) {
+    console.error("Unable to load media title:", error);
+  }
+}
 
 reviewText.addEventListener("input", () => {
   reviewCount.textContent =
@@ -21,9 +60,7 @@ reviewText.addEventListener("input", () => {
 reviewForm.addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  const mediaId = new URLSearchParams(
-    window.location.search
-  ).get("id");
+  const mediaId = selectedMediaId;
 
   const rating = Number(reviewRating.value);
   const text = reviewText.value.trim();
@@ -97,19 +134,24 @@ reviewForm.addEventListener("submit", async (event) => {
       return;
     }
 
+    reviewMessage.textContent =
+      "Review submitted successfully!";
 
-reviewMessage.textContent =
-  "Review submitted successfully!";
+    reviewForm.reset();
+    renderRatingSelector();
+    reviewCount.textContent =
+      `0 / ${MAX_REVIEW_LENGTH} characters`;
 
-reviewForm.reset();
-reviewCount.textContent =
-  `0 / ${MAX_REVIEW_LENGTH} characters`;
+    // Return to the selected media and point out the new review.
+    const redirectParams = new URLSearchParams({ id: mediaId });
+    const postedReviewId = data && data.review ? data.review.id : null;
 
-// Return to the selected movie after successful submission.
-window.location.href =
-  `media-details.html?id=${encodeURIComponent(mediaId)}`;
+    if (postedReviewId !== null && postedReviewId !== undefined) {
+      redirectParams.set("posted", String(postedReviewId));
+    }
 
-
+    window.location.href =
+      `media-details.html?${redirectParams.toString()}`;
   } catch (error) {
     console.error("Review submission failed:", error);
 
@@ -119,3 +161,5 @@ window.location.href =
     submitButton.disabled = false;
   }
 });
+
+loadMediaTitle();

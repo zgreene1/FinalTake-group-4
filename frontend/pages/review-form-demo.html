@@ -21,25 +21,15 @@
 <a id="back-to-media" class="back-to-media-button" href="../index.html">Back to Movie Details
 </a>
 
-      <h1>Write a Review</h1>
+      <h1 id="review-heading">Write a Review</h1>
       <p>Share your thoughts about this media.</p>
 
       <form id="review-form">
-        <label for="review-rating">Your Rating</label>
+        <p id="review-rating-label" class="review-rating-label">Your Rating</p>
 
-        <select id="review-rating" required>
-          <option value="">Select a rating</option>
-          <option value="0.5">0.5 stars</option>
-          <option value="1">1 star</option>
-          <option value="1.5">1.5 stars</option>
-          <option value="2">2 stars</option>
-          <option value="2.5">2.5 stars</option>
-          <option value="3">3 stars</option>
-          <option value="3.5">3.5 stars</option>
-          <option value="4">4 stars</option>
-          <option value="4.5">4.5 stars</option>
-          <option value="5">5 stars</option>
-        </select>
+        <div id="rating-container"></div>
+
+        <input type="hidden" id="review-rating" value="">
 
         <label for="review-text">Your Review</label>
 
@@ -77,6 +67,7 @@
   })();
 </script>
 
+  <script src="../js/rating-ui.js"></script>
   <script src="../js/review-form.js"></script>
 </body>
 </html>
